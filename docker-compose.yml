@@ -1,0 +1,43 @@
+# GlaucoScan AI — full local stack: API + Prometheus + Grafana
+# Usage: docker compose -f deployment/docker-compose.yml up --build
+
+version: "3.9"
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+    ports:
+      - "8000:8000"
+    volumes:
+      - ../models:/models:ro   # place glaucoscan_final.keras here on the host
+    environment:
+      - GLAUCOSCAN_MODEL_PATH=/models/glaucoscan_final.keras
+      - GLAUCOSCAN_MC_PASSES=20
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:latest
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=changeme  # change before any real deployment
+    depends_on:
+      - prometheus
+    restart: unless-stopped
